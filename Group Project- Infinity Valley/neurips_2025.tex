@@ -1,0 +1,432 @@
+\documentclass{article}
+
+
+% if you need to pass options to natbib, use, e.g.:
+%     \PassOptionsToPackage{numbers, compress}{natbib}
+% before loading neurips_2025
+
+
+% ready for submission
+\usepackage{neurips_2025}
+
+
+% to compile a preprint version, e.g., for submission to arXiv, add add the
+% [preprint] option:
+%     \usepackage[preprint]{neurips_2025}
+
+
+% to compile a camera-ready version, add the [final] option, e.g.:
+%     \usepackage[final]{neurips_2025}
+
+
+% to avoid loading the natbib package, add option nonatbib:
+%    \usepackage[nonatbib]{neurips_2025}
+
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{float} 
+\usepackage{amsmath}
+
+
+\title{Group Project: Infinity Valley}
+
+
+% The \author macro works with any number of authors. There are two commands
+% used to separate the names and addresses of multiple authors: \And and \AND.
+%
+% Using \And between authors leaves it to LaTeX to determine where to break the
+% lines. Using \AND forces a line break at that point. So, if LaTeX puts 3 of 4
+% authors names on the first line, and the last on the second line, try using
+% \AND instead of \And before the third author name.
+
+\begin{document}
+
+
+\maketitle
+
+\section{Research Problem}
+
+This project bears some resemblance to the game "Fall Guys". The objective is to train a Deep Reinforcement Learning (DRL) agent to control the hero, Luban, to evade pursuit by Lianpo, survive for as long as possible, and collect treasure chests. The episode ends when the hero is caught by a monster or the maximum number of steps is reached.
+
+The following key information in the environment deserves special attention: the hero Luban has 8 available movement directions, and its field of view extends 50 grid cells in all four directions from its current position. The total score consists of the step score and the treasure score. Therefore, the agent must not only maximize survival time but also strive to collect as many treasure chests as possible.
+
+
+\section{Algorithm and Model Design}
+
+The following describes the design of the algorithm and model within the DRL framework, using the provided Policy Gradient (PG) algorithm as an example. The overall structure of the project is designed as follows:
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\linewidth]{jiegou.png}
+    \caption{Overall structure of the project}
+    \label{fig:enter-label}
+\end{figure}
+
+
+\subsection{Explaination}
+
+The agent module simulates the behavior of the hero Luban. It is responsible for interacting with the environment, making model predictions, and learning from experiences. Notably, the agent receives various features from the environment as input to the deep learning model. These include: frame features, hero features, monster features (position, distance to the hero, and movement direction), treasure chest features (position and distance to the hero), features of the nearest chest, legal action features, obstacle map, memory map, treasure map, and monster map.
+
+The algorithm module implements the core logic of the policy gradient method, including loss computation and gradient updates. This is where future algorithmic improvements will be made. When upgrading from PG to A2C or PPO, modifications should focus on the core reinforcement learning logic—primarily the design of the loss function.
+
+The configuration module defines all hyperparameters and data dimensions. During training, we can experiment with different values for parameters such as learning rate, discount factor, and entropy coefficient.
+
+The feature engineering module consists of two components: the preprocessor and the feature definer. The preprocessor parses raw observation data from the environment and generates feature vectors and feature maps. The feature definer focuses on reward calculation and sample processing functions. Of particular importance is the design of the reward structure, which includes rewards for approaching chests, collecting chests, penalties for hitting walls, survival bonuses, monster avoidance penalties, and exploration incentives. Through careful tuning of reward weights, the agent can learn to maximize cumulative rewards. Hence, reward shaping plays a critical role in training performance.
+
+In model module, A neural network model is trained to output the action probability distribution. Vector-based features are encoded using fully connected layers, while image-like features (e.g., maps) are processed using convolutional neural networks (CNNs). The resulting feature representations are concatenated and further fused through additional fully connected layers. Finally, the action head outputs the logits for each possible action.
+
+The workflow module serves as the entry point for the training process and controls the overall training loop. The core training procedure follows these steps: initialize the environment and model, run multiple episodes to collect experience data, compute Generalized Advantage Estimation (GAE), perform mini-batch training over multiple epochs, and periodically save the model for later evaluation.
+
+From the above description of the workflow, it becomes clear that the general flow of reinforcement learning can be summarized abstractly as follows: the agent gathers information from the environment, makes decisions about actions, interacts with the environment to receive rewards, learns from both successes and failures, and continues to make decisions in the next step.
+
+
+\section{Policy Gradient}
+
+\subsection{Introduction to Policy Gradient and Monte Carlo Estimation}
+
+Policy gradient methods are a class of reinforcement learning algorithms that directly optimize the policy by parameterizing it as a probability distribution over actions given states, denoted $\pi_\theta(a|s)$, where $\theta$ represents the parameters. A commonly used form of policy parameterization is the softmax function, particularly suitable for discrete action spaces:
+
+$$
+\pi_\theta(a|s) = \frac{e^{f_\theta(s,a)}}{\sum_{a'} e^{f_\theta(s,a')}}
+$$
+
+where $f_\theta(s,a)$ is typically modeled using a neural network that outputs action-specific scores. This formulation ensures all actions have non-zero probability, promoting exploration while maintaining differentiability.
+
+The policy is updated using gradient ascent on the expected return. In the REINFORCE algorithm, the update rule is based on Monte Carlo estimation of the returns $G_t$, and takes the form:
+
+$$
+\theta \leftarrow \theta + \alpha \sum_{t=0}^T \nabla_\theta \log \pi_\theta(a_t|s_t) G_t
+$$
+
+where $G_t = \sum_{k=t+1}^T \gamma^{k-t-1} r_k$ is the discounted return starting at time $t$, and $\alpha$ is the learning rate. This method provides an unbiased estimate of the policy gradient but suffers from high variance due to its reliance on sampled trajectories.
+
+Despite its simplicity, the policy gradient framework has several notable advantages: it can be applied to any differentiable policy, including those in high-dimensional or continuous action spaces, and avoids the need for explicit value function approximation. However, it also has limitations. The variance of the gradient estimates is often high, especially in environments with long episodes or sparse rewards, which can lead to unstable training and slow convergence. Additionally, updates can only be performed after full episode termination, making it inefficient in data usage.
+
+Nevertheless, when combined with techniques such as baselines, entropy regularization, or advantage estimation, policy gradients become a powerful foundation for more advanced algorithms like Actor-Critic, A2C, TRPO, and PPO.
+
+
+\subsection{Implementation of PG}
+
+The implementation of the Policy Gradient (PG) algorithm is defined in the \texttt{algorithm.py} file. The core training logic follows a standard PG pipeline where the agent collects experience data and updates its policy using gradient ascent on the expected return. Below is the pseudocode for the \texttt{learn()} function:
+
+\begin{verbatim}
+function learn(batch):
+    feature_vec, feature_img = extract_features(batch)
+    obs_legal = stack_obs_legal(batch)
+    action, ret = get_actions_returns(batch)
+    ret = normalize_returns(ret)
+
+    model.train()
+    optimizer.zero_grad()
+
+    logits = model(vec=feature_vec, img=feature_img)
+    logits = mask_invalid_actions(logits, obs_legal)
+    dist = Categorical(logits=logits)
+
+    log_prob = dist.log_prob(action)
+    entropy = dist.entropy().mean()
+    loss = compute_loss(log_prob, ret, entropy)
+
+    loss.backward()
+    clip_and_update(model, optimizer)
+    scheduler.step()
+\end{verbatim}
+
+In practice, instead of manually implementing the gradient ascent update as defined in the Policy Gradient theorem, we leverage PyTorch’s automatic differentiation capabilities by constructing an appropriate loss function that represents the negative of the objective to be maximized. This allows us to perform parameter updates via gradient descent.
+
+The loss function is defined as:
+
+\begin{verbatim}
+loss = (-act_log_prob * ret).mean() - Config.ENTROPY_LOSS_COEFF * dist_entropy
+loss.backward()
+\end{verbatim}
+
+The left-hand term corresponds to the negative of the objective function defined in Policy Gradient (PG), which allows us to perform gradient descent optimization. The right-hand term is the entropy regularization component, introduced to encourage exploration during training. For policy-parametrized models like the one used in this project, we typically do not rely on $\epsilon$-greedy strategies to promote exploration. Instead, entropy regularization is preferred as it naturally maintains a balance between exploitation and exploration by penalizing overly confident action distributions.
+
+\subsection{Experimental Results and Observations}
+
+It is worth noting that in the early stages of our experiments, we observed a significant performance drop when evaluating models trained in Environment 1 on Environments 2 and 3 . This is expected since Environment 1 is relatively simpler than the other two. As a result, we shifted our training strategy to use Environment 3 for training and evaluated the resulting model across all three environments. While performance in Environments 1 and 2 still decreased compared to training directly in those settings, the drop was not as severe as when training solely in Environment 1.
+
+This phenomenon is somewhat intuitive: agents trained in simpler environments tend to perform poorly when transferred to more complex ones, whereas agents trained in complex environments can often generalize reasonably well to simpler settings.
+
+The following figure illustrates results from an early experiment where we used the default parameters and trained exclusively in Environment 1, then evaluated the agent in both Environment 1 and Environment 2. The poor generalization highlights the importance of selecting a sufficiently challenging environment for training.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{different_env.png}
+    \caption{Comparison of Evaluations Across Different Environments}
+    \label{fig:enter-label}
+\end{figure}
+
+Due to limited time for experimentation, we mainly focused on tuning the reward function and learning rate , and enabled the agent to access map-based features . Other potential improvements were not explored in depth. Below are some representative experimental results.
+
+START\_LR = 1e-3, TARGET\_LR = 5e-4, TARGET\_STEP = 2000, reward\_treasure\_dist = 0.05, reward\_treasure = 10, reward\_bump = 1, reward\_survival = 0.01, reward\_monster = 1, reward\_exploration = 0.5, training for approximately 10 hours:
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{PG_try_1.png}
+    \caption{PG try 1}
+    \label{fig:enter-label}
+\end{figure}
+
+START\_LR = 1e-3, TARGET\_LR = 1e-3, TARGET\_STEP = 2000, reward\_treasure\_dist = 0.05, reward\_treasure = 10, reward\_bump = 0.5, reward\_survival = 0.01, reward\_monster = 5, reward\_exploration = 0.5, training for approximately 10 hours:
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{PG_try_2.png}
+    \caption{PG try 2}
+    \label{fig:enter-label}
+\end{figure}
+
+As can be seen, Policy Gradient (PG) is indeed a highly unstable algorithm—performance fluctuates significantly throughout training. However, during these fluctuations, the agent occasionally achieves relatively high scores, which is encouraging and suggests that meaningful learning does occur.
+
+During training, we saved several models at regular intervals. Unfortunately, because the platform only allows saving models periodically rather than tracking the best-performing one dynamically, we were unable to guarantee that the final submitted model was the best one encountered during training. This is an area for future improvement.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{PG_eva.png}
+    \caption{Result of Evaluations of PG}
+    \label{fig:enter-label}
+\end{figure}
+
+Interestingly, while the model trained in Environment 3 generalized reasonably well to Environments 1 and 2, its performance still degraded to some extent. Upon visual inspection of the agent’s behavior in Environment 3, we noticed that Luban often wandered aimlessly while avoiding Lianpo , but did not actively seek out treasure chests. This suggests that the reward shaping or other hyperparameters may not be optimally designed.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{valley_PG.png}
+    \caption{Visualization in Infinity Valley}
+    \label{fig:enter-label}
+\end{figure}
+
+We also attempted to continue training using previously saved good-performing models as initialization points. However, the results were disappointing. Given the instability inherent in PG methods, it is likely that further fine-tuning led to degradation rather than improvement.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{re-try.png}
+    \caption{Continue Training}
+    \label{fig:enter-label}
+\end{figure}
+
+\subsection{Additional Experiments and Negative Results}
+
+In addition to PG, we conducted several experimental attempts aimed at improving the agent’s exploration behavior and robustness. Specifically, we introduced a reward term based on the Euclidean distance between the agent’s current position and its position ten frames earlier. The goal was to encourage continuous movement and discourage repetitive or stagnant behavior. This reward component was formally defined as:
+
+\[
+r_{\text{move}} = \lambda \cdot \frac{\sqrt{(x_t - x_{t-10})^2 + (z_t - z_{t-10})^2}}{1000}
+\]
+
+where $(x_t, z_t)$ denotes the current position of the agent and $\lambda$ is a tunable weight factor.
+
+Moreover, we implemented a post-inference constraint in which the agent was forbidden from repeating the same action if it had not changed its position in the previous step (i.e., likely hit a wall). This heuristic was intended to prevent the agent from getting stuck due to repeated invalid actions.
+
+Despite their intuitive motivation, these modifications yielded limited improvement. In some cases, the agent's behavior became less stable, possibly due to overly strong movement incentives or interference with the learned policy. These results suggest that simple reward shaping or action constraints may not be sufficient without longer training or more principled exploration strategies.
+
+
+
+\section{A2C}
+
+\subsection{Introduction to A2C}
+
+The Advantage Actor-Critic (A2C) algorithm is a policy gradient method that integrates value-based and policy-based reinforcement learning within a unified framework. It employs two neural networks: the \textit{Actor}, which represents the policy $\pi_\theta(a|s)$, and the \textit{Critic}, which estimates the state-value function $V_\phi(s)$. The core idea of A2C lies in using the advantage function to guide policy updates.
+
+The advantage function is defined as:
+
+$$
+A_{\phi}(s, a) = Q_{\phi}(s, a) - V_{\phi}(s)
+$$
+
+which measures how much better an action performs compared to the average for that state. In practice, the advantage is often estimated using one-step temporal difference (TD) errors:
+
+$$
+A_t = r_{t+1} + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)
+$$
+
+The Actor updates the policy parameters $\theta$ by maximizing the expected advantage:
+
+$$
+\nabla_\theta J(\theta) = \mathbb{E}_{s \sim p, a \sim \pi_\theta} \left[ \nabla_\theta \log \pi_\theta(a|s) \cdot A_{\phi}(s, a) \right]
+$$
+
+The Critic is trained concurrently to minimize the mean squared error:
+
+$$
+L(\phi) = \frac{1}{2} \mathbb{E}_{s_t \sim p} \left[ (y_t - V_\phi(s_t))^2 \right]
+$$
+
+where $y_t = r_{t+1} + \gamma V_\phi(s_{t+1})$.
+
+This dual update mechanism—using the Critic to reduce variance in the Actor’s gradient estimation while allowing the Actor to shape the data distribution—enables A2C to converge faster and more reliably than pure Monte Carlo policy gradient methods.
+
+A2C has several advantages:
+- Improved sample efficiency and training stability compared to REINFORCE.
+- Supports online updates due to low-variance TD advantage estimation.
+- Can be implemented with parallel environments to decorrelate gradients.
+
+However, it also has limitations:
+- Sensitive to hyperparameter settings, especially learning rates.
+- Performance depends heavily on the quality of the Critic.
+- Introduces bias through bootstrapping when using truncated returns or GAE.
+
+Despite these challenges, A2C remains a foundational algorithm in deep reinforcement learning and serves as a precursor to more advanced methods such as PPO and TRPO.
+
+
+
+\subsection{Implementation of A2C}
+
+Under implementation, we did not separate the training of the policy and value into two distinct models. Instead, we made only minor adjustments, adding a value head alongside the existing policy head in the original model (of course, other parts related to this structure also needed modification):
+
+\begin{verbatim}
+self.value_head = nn.Sequential(nn.Linear(256, 128), nn.ReLU(), nn.Linear(128, 1))
+\end{verbatim}
+
+At this point, in the \texttt{algorithm.py} file, it was necessary to adjust the of the loss function:
+
+\begin{verbatim}
+advantages = ret - values.detach()
+advantages_mean = advantages.mean()
+advantages_std = advantages.std()
+advantages = (advantages - advantages_mean) / (advantages_std + 1e-8)
+
+dist_entropy = act_dists.entropy().mean()
+
+policy_loss = (-act_log_prob * advantages).mean()
+value_loss = Config.VALUE_LOSS_COEFF * F.mse_loss(values, ret)
+entropy_loss = Config.ENTROPY_LOSS_COEFF * dist_entropy
+
+loss = policy_loss + value_loss - entropy_loss
+\end{verbatim}
+
+The left part is the policy loss, the middle is the value loss using mean squared error, and the right part is the entropy regularization term.
+
+Of course, during the development of this DIY algorithm, it was also necessary to adjust the data structure ActData, otherwise anomalies would occur during evaluation. However, this is not the focus of this article and will be omitted here.
+
+\subsection{Experimental Results and Observations}
+
+START\_LR = 2e-4, TARGET\_LR = 5e-5, TARGET\_STEP = 6000, reward\_treasure\_dist = 0.05, reward\_treasure = 10, reward\_bump = 0.8, reward\_survival = 0.01, reward\_monster = 1, reward\_exploration = 1, training for approximately 10 hours:
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{A2C_try_1.png}
+    \caption{A2C try 1}
+    \label{fig:enter-label}
+\end{figure}
+
+It can be observed that the training was highly unstable at the beginning, but it seemed to stabilize later on. However, the number of steps taken by the agent remained relatively low, which may be attributed to poor hyperparameter design. Despite trying various sets of hyperparameters, no significant improvement was achieved.
+
+\section{PPO}
+
+\subsection{Introduction to PPO}
+
+Proximal Policy Optimization (PPO) is a policy gradient algorithm designed to improve training stability by combining ideas from Trust Region Policy Optimization (TRPO) with practical implementation techniques. It introduces two key components: importance sampling and a clipping mechanism.
+
+The core idea of importance sampling lies in reusing past experience through the probability ratio between the new and old policies:
+
+$$
+r_t(\theta) = \frac{\pi_\theta(a_t|s_t)}{\pi_{\theta_{\text{old}}}(a_t|s_t)}
+$$
+
+which allows the algorithm to estimate the expected return under the new policy using data collected from the old one.
+
+To prevent overly large policy updates, PPO introduces a clipped surrogate objective:
+
+$$
+L^{\text{CLIP}}(\theta) = \mathbb{E}_t \left[ \min\left( r_t(\theta) \hat{A}_t,\ \text{clip}(r_t(\theta), 1 - \epsilon, 1 + \epsilon) \hat{A}_t \right) \right]
+$$
+
+where $\hat{A}_t$ is the advantage estimate, and $\epsilon$ controls the size of the trust region. The minimum operation ensures that the policy update does not exceed the bounds defined by $[1-\epsilon, 1+\epsilon]$, thus preserving stable learning.
+
+The advantage estimates $\hat{A}_t$ are usually computed using Generalized Advantage Estimation (GAE). A critic network is also trained concurrently to approximate the value function via mean squared error minimization:
+
+$$
+L^{\text{value}}(\phi) = \frac{1}{2} \mathbb{E}_t \left[ (V_\phi(s_t) - \hat{G}_t)^2 \right]
+$$
+
+PPO performs multiple epochs of mini-batch updates over the same collected experience, enabling efficient use of data while maintaining policy improvement guarantees.
+
+PPO's main advantages include its robustness across various environments, ease of implementation, and scalability to complex or continuous control tasks. However, it remains sensitive to hyperparameter settings, and the clipping mechanism may inhibit exploration or slow convergence in difficult tasks. Despite these limitations, its simplicity and effectiveness have made PPO one of the most widely used algorithms in deep reinforcement learning.
+
+\subsection{Implementation of PPO}
+
+In the concrete implementation, we first defined several key hyperparameters:
+
+\begin{verbatim}
+# Add PPO-related parameters
+CLIP_PARAM = 0.2         # Clipping range
+PPO_EPOCHS = 10          # Number of epochs for mini-batch updates
+BATCH_SIZE = 64          # Size of each mini-batch
+MAX_GRAD_NORM = 0.5      # Maximum gradient norm for clipping
+\end{verbatim}
+
+We then made substantial modifications to the \texttt{algorithm.py} file, primarily incorporating improvements based on importance sampling, multi-epoch updates, and the clipping mechanism. While the multi-epoch update is not strictly necessary, it helps the agent extract more information from the collected experience. Due to space constraints, we do not describe the full implementation in detail here. However, the core loss function used in our implementation is as follows:
+
+\begin{verbatim}
+# PPO loss
+surr1 = ratio * advs_batch
+surr2 = torch.clamp(ratio, 1.0 - self.clip_param, 1.0 + self.clip_param) * advs_batch
+policy_loss = -torch.min(surr1, surr2).mean()
+
+value_loss = F.mse_loss(values, ret_batch) * Config.VALUE_LOSS_COEFF
+dist_entropy = action_dist.entropy().mean()
+entropy_loss = Config.ENTROPY_LOSS_COEFF * dist_entropy
+
+loss = policy_loss + value_loss - entropy_loss
+\end{verbatim}
+
+\subsection{Experimental Results and Observations}
+
+START\_LR = 2e-4, TARGET\_LR = 5e-5, TARGET\_STEP = 6000, reward\_treasure\_dist = 0.05, reward\_treasure = 10, reward\_bump = 0.8, reward\_survival = 0.01, reward\_monster = 1, reward\_exploration = 1, training for approximately 10 hours:
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{PPO_try_1.png}
+    \caption{PPO try 1}
+    \label{fig:enter-label}
+\end{figure}
+
+START\_LR = 2e-4, TARGET\_LR = 5e-5, TARGET\_STEP = 6000, reward\_treasure\_dist = 0.05, reward\_treasure = 10, reward\_bump = 0.8, reward\_survival = 0.01, reward\_monster = 2, reward\_exploration = 1.5, training for approximately 10 hours:
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{PPO_try_2.png}
+    \caption{PPO try 2}
+    \label{fig:enter-label}
+\end{figure}
+
+From these results, we observed that the PPO algorithm can reach a relatively stable performance within a short period of time. However, it also has a clear drawback: poor hyperparameter tuning leads to suboptimal performance. Despite this limitation, we identified a reasonably well-performing model and evaluated it across all three environments. The results are shown below:
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{PPO_env.png}
+    \caption{Result of Evaluations of PPO}
+    \label{fig:enter-label}
+\end{figure}
+
+It is evident from the evaluations that models trained using PPO demonstrate better robustness in simpler environments compared to those trained with PG. Unfortunately, due to less effective hyperparameter tuning, the final PPO model underperformed compared to the PG-based model on average.
+
+The following figure shows the detailed evaluation of the trained model in Environment 3. It is worth noting that the agent took a completely different path compared to the PG-trained agent, which may be attributed to differences in both the algorithmic behavior and the specific hyperparameters used during training.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{valley_PPO.png}
+    \caption{Visualization in Infinity Valley}
+    \label{fig:enter-label}
+\end{figure}
+
+\section{Conclusion}
+
+In this project, we implemented the PG, A2C, and PPO algorithms. Among them, A2C was only partially implemented and tested. Extensive hyperparameter tuning was conducted for PG and PPO, mainly focusing on learning rate and reward shaping parameters. Due to time constraints, the best-performing model was obtained using the PG algorithm, achieving an average score of 1121.7 across the three evaluation environments. However, we believe that PPO should yield better performance under well-designed hyperparameters, as it is expected to be more stable and efficient. Unfortunately, we were unable to reach such a configuration during our experiments.
+
+Additionally, we observed some interesting behaviors during evaluation. The PG-based model caused Luban to occasionally move back and forth around certain locations, while the PPO-based model sometimes caused Luban to remain stationary for periods of time. Although different hyperparameter settings were used during training, we suspect that these behaviors are largely attributed to the algorithms themselves. Eliminating such seemingly meaningless actions will be key to improving the performance of the DRL agent in future work.
+
+
+\end{document}
